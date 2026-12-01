@@ -30,12 +30,12 @@ minute); invalid requests and other client errors fail immediately.
 Edita [map_sources.py](map_sources.py) para cambiar el WMS, capa, versión y
 formato que usan por defecto todos los programas: `nadir_cam.py`,
 `terrain_cam.py`, `flight_plan_preview.py` y `flight_capture.py`. Por ejemplo,
-para usar el servicio ICGC de Cataluña:
+para usar la ortofoto vigente del ICGC en Cataluña:
 
 ```python
 DEFAULT_ORTHOPHOTO_SOURCE = OrthophotoSource(
-    wms_url="https://geoserveis.icgc.cat/servei/catalunya/mapa-base/wms",
-    layer="orto",
+    wms_url="https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms",
+    layer="ortofoto_color_vigent",
 )
 ```
 
@@ -83,6 +83,12 @@ pip install -r requirements.txt
 ```
 
 For `nadir_cam.py` alone, `rasterio` is not required, although installing the full requirements file is the simplest option.
+
+Run the test suite with:
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ## Quick start: flat-ground rendering
 
@@ -238,6 +244,38 @@ venv/bin/python stitch_images.py captured-photos-barcelona-2 \
 El modo `scans` es el predeterminado y suele funcionar mejor con fotos nadir.
 Si el solape no contiene suficientes detalles visuales, OpenCV informará de que
 no puede estimar la alineación.
+
+## Comprobar cuantitativamente el mosaico
+
+Puedes crear una referencia ortorrectificada a partir del mismo WMS y de las
+huellas guardadas en `flight-plan.json`:
+
+```bash
+venv/bin/python render_reference.py captured-photos-barcelona-2
+```
+
+Esto genera `reference.png`, que representa el área completa vista desde arriba
+sin errores de costura. Después alinea el mosaico visual contra esa referencia:
+
+```bash
+venv/bin/python evaluate_mosaic.py \
+  captured-photos-barcelona-2/mosaic.png \
+  captured-photos-barcelona-2/reference.png \
+  --out captured-photos-barcelona-2/comparison.png \
+  --metrics captured-photos-barcelona-2/comparison.json
+```
+
+El informe JSON incluye número y proporción de coincidencias válidas, error de
+reproyección en píxeles, fracción de la referencia cubierta y error absoluto
+medio RGB. Un error de reproyección bajo y una tasa alta de inliers indican una
+buena geometría; el error RGB solo es comparable si ambos productos proceden
+del mismo WMS y fecha. `comparison.png` mezcla al 50% la referencia con el
+mosaico ya alineado para inspección visual.
+
+Si el lote de captura se interrumpe, el mosaico y sus métricas son parciales.
+La métrica `reference_coverage_fraction` indica exactamente qué fracción de la
+referencia ha quedado cubierta; espera a disponer de todas las fotos antes de
+usar el resultado como evaluación final.
 
 ### Shared parameter names
 
