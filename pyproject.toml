@@ -18,6 +18,7 @@ flight-preview = "nadircam.workflows.preview:main"
 flight-stitch = "nadircam.workflows.stitch:main"
 flight-reference = "nadircam.workflows.reference:main"
 flight-evaluate = "nadircam.workflows.evaluation:main"
+odm-orthophoto = "nadircam.workflows.odm_orthophoto:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -316,6 +316,37 @@ If a capture batch is interrupted, its mosaic and metrics are partial.
 `reference_coverage_fraction` reports exactly how much of the reference is
 covered; wait for every photo before treating the result as a final evaluation.
 
+## Create an ODM orthophoto
+
+`odm-orthophoto` prepares an [OpenDroneMap](https://www.opendronemap.org/)
+project from a capture directory and runs ODM in Docker. It creates an
+`images/` directory of relative links rather than copying the photos. By
+default the ODM project is placed in `odm-datasets/<capture-directory-name>/`.
+Docker must be installed and running.
+
+```bash
+uv run odm-orthophoto captured-photos-barcelona-noise-1m-025deg \
+  --fast-orthophoto \
+  --orthophoto-resolution 0.05
+```
+
+`--orthophoto-resolution` is expressed in cm/pixel. It is particularly useful
+for these synthetic PNG images: without EXIF/GPS ODM cannot infer a real GSD,
+so a coarse value can produce an orthophoto that is too small to evaluate.
+Use `--project-dir` to override the output location, `--rerun-from
+odm_orthophoto` to regenerate only the final stage, and `--dry-run` to inspect
+the Docker command without running it.
+
+For example, compare the resulting ODM orthophoto with the WMS reference:
+
+```bash
+uv run flight-evaluate \
+  odm-datasets/captured-photos-barcelona-noise-1m-025deg/odm_orthophoto/odm_orthophoto.tif \
+  captured-photos-barcelona-noise-1m-025deg/reference.png \
+  --out odm-comparison.png \
+  --metrics odm-comparison.json
+```
+
 ### Shared parameter names
 
 The planner and preview use the same command-line names as the camera

@@ -7,3 +7,4 @@ __pycache__/
 flight-plan.json
 capture-poses.json
 comparison*.json
+odm-datasets/
