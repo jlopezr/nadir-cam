@@ -13,16 +13,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 from pyproj import Transformer
 
+from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
 from flight_plan import (
     Coordinate,
     FlightPlan,
     plan_nadir_photo_positions_from_three_corners,
 )
 from wms_client import fetch_wms_image
-
-
-DEFAULT_WMS_URL = "https://www.ign.es/wms-inspire/pnoa-ma"
-DEFAULT_LAYER = "OI.OrthoimageCoverage"
 
 
 def footprint_polygons_3857(plan: FlightPlan) -> list[list[tuple[float, float]]]:
@@ -130,18 +127,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hfov", type=float, default=70)
     parser.add_argument("--width", type=int, default=4000, help="Camera image width in pixels")
     parser.add_argument("--height", type=int, default=3000, help="Camera image height in pixels")
-    parser.add_argument("--wms-url", default=DEFAULT_WMS_URL)
-    parser.add_argument("--layer", default=DEFAULT_LAYER)
+    parser.add_argument("--wms-url", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_url)
+    parser.add_argument("--layer", default=DEFAULT_ORTHOPHOTO_SOURCE.layer)
     parser.add_argument("--map-size", type=int, default=1800, help="Output PNG width and height")
     parser.add_argument("--out", default="flight-plan-preview.png")
     parser.add_argument("--individual-images", metavar="DIRECTORY", help="Also save one highlighted PNG per photo in this directory")
     args = parser.parse_args()
     specified = (args.corner_a, args.corner_b, args.corner_c)
     if not any(specified):
-        # Default, north-aligned rectangle near Puerta del Sol, Madrid.
-        args.corner_a = (40.4160, -3.7050)
-        args.corner_b = (40.4160, -3.7000)
-        args.corner_c = (40.4180, -3.7050)
+        # Default, north-aligned rectangle in central Barcelona.
+        args.corner_a = (41.3840, 2.1700)
+        args.corner_b = (41.3840, 2.1750)
+        args.corner_c = (41.3860, 2.1700)
     elif not all(specified):
         parser.error("provide all three corners (--corner-a, --corner-b, and --corner-c)")
     return args

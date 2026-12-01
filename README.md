@@ -20,6 +20,29 @@ It also includes two flight-planning tools:
 flight-plan previews. This keeps map retrieval independent of the planning and
 visualisation logic.
 
+Transient WMS errors are retried automatically: network failures and HTTP 429,
+500, 502, 503, and 504 receive up to four retries with exponential backoff and
+small jitter. A server-provided `Retry-After` delay is honoured (up to one
+minute); invalid requests and other client errors fail immediately.
+
+## Configurar la ortofoto por defecto
+
+Edita [map_sources.py](map_sources.py) para cambiar el WMS, capa, versión y
+formato que usan por defecto todos los programas: `nadir_cam.py`,
+`terrain_cam.py`, `flight_plan_preview.py` y `flight_capture.py`. Por ejemplo,
+para usar el servicio ICGC de Cataluña:
+
+```python
+DEFAULT_ORTHOPHOTO_SOURCE = OrthophotoSource(
+    wms_url="https://geoserveis.icgc.cat/servei/catalunya/mapa-base/wms",
+    layer="orto",
+)
+```
+
+Los parámetros de línea de comandos (`--wms-url` y `--layer`, o sus variantes
+`--ortho-wms-url` y `--ortho-layer`) siguen teniendo prioridad para una única
+ejecución.
+
 `flight_capture.py` combines the planner with either renderer, saving one
 synthetic camera image for every waypoint in a flight plan.
 
@@ -122,9 +145,9 @@ symmetric, and the actual overlap is equal to or greater than requested.
 
 ```bash
 python flight_plan.py \
-  --corner-a 40.4160 -3.7050 \
-  --corner-b 40.4160 -3.7000 \
-  --corner-c 40.4180 -3.7050 \
+  --corner-a 41.3840 2.1700 \
+  --corner-b 41.3840 2.1750 \
+  --corner-c 41.3860 2.1700 \
   --alt 120 \
   --horizontal-overlap 0.70 \
   --vertical-overlap 0.80 \
@@ -147,7 +170,7 @@ To see the plan over a single orthophoto, run the companion preview program:
 python flight_plan_preview.py --out flight-plan-preview.png
 ```
 
-It has sensible defaults for a small area in Madrid. Use the same planning
+It has sensible defaults for a small area in Barcelona. Use the same planning
 arguments shown above to replace them. The output marks the defining corners
 `A`, `B`, and `C` in yellow, every centre in red, and every expected camera
 footprint in translucent blue. The three corners determine the camera heading;
@@ -175,9 +198,9 @@ The default `--camera nadir` uses the flat-ground renderer:
 
 ```bash
 python flight_capture.py \
-  --corner-a 40.4160 -3.7050 \
-  --corner-b 40.4160 -3.7000 \
-  --corner-c 40.4180 -3.7050 \
+  --corner-a 41.3840 2.1700 \
+  --corner-b 41.3840 2.1750 \
+  --corner-c 41.3860 2.1700 \
   --alt 120 \
   --horizontal-overlap 0.70 \
   --vertical-overlap 0.80 \
@@ -191,6 +214,30 @@ options have the same names as `terrain_cam.py`, including `--ortho-wms-url`,
 is nadir: roll and pitch are fixed at zero, while yaw follows the heading
 defined by corners A, B, and C. `--margin` has the selected renderer's usual
 default (1.15 for `nadir`, 1.35 for `terrain`) unless you set it explicitly.
+
+## Unir las fotos en un mosaico sin georreferenciar
+
+`stitch_images.py` intenta unir las fotos solapadas de una carpeta sin usar sus
+coordenadas ni `flight-plan.json`. Usa las coincidencias visuales entre imágenes
+y guarda un único mosaico; el resultado no tiene CRS, escala ni posición real.
+
+```bash
+venv/bin/python stitch_images.py captured-photos-barcelona-2
+```
+
+Por defecto usa las imágenes `photo-*.png`, las reduce a un máximo de 1600 px
+por lado para limitar memoria y guarda `mosaic.png` dentro de la misma carpeta.
+Para una salida o resolución distinta:
+
+```bash
+venv/bin/python stitch_images.py captured-photos-barcelona-2 \
+  --max-dimension 2500 \
+  --out mosaico-barcelona.png
+```
+
+El modo `scans` es el predeterminado y suele funcionar mejor con fotos nadir.
+Si el solape no contiene suficientes detalles visuales, OpenCV informará de que
+no puede estimar la alineación.
 
 ### Shared parameter names
 

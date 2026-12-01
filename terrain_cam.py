@@ -31,6 +31,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds
 from rasterio.warp import reproject, Resampling
 
+from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
 from wms_client import fetch_wms_image
 
 
@@ -89,8 +90,8 @@ class Pose:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Generate camera image from WMS + DEM(WCS) using roll/pitch/yaw.")
-    p.add_argument("--ortho-wms-url", required=True)
-    p.add_argument("--ortho-layer", required=True)
+    p.add_argument("--ortho-wms-url", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_url)
+    p.add_argument("--ortho-layer", default=DEFAULT_ORTHOPHOTO_SOURCE.layer)
 
     p.add_argument("--dem-wcs-url", required=True)
     p.add_argument("--dem-coverage", required=True)
@@ -108,8 +109,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--height", type=int, required=True)
     p.add_argument("--out", required=True)
 
-    p.add_argument("--ortho-wms-version", default="1.3.0")
-    p.add_argument("--ortho-format", default="image/png")
+    p.add_argument("--ortho-wms-version", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_version)
+    p.add_argument("--ortho-format", default=DEFAULT_ORTHOPHOTO_SOURCE.image_format)
 
     p.add_argument("--dem-wcs-version", default="2.0.1")
     p.add_argument("--dem-format", default="image/tiff")

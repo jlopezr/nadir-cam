@@ -41,6 +41,7 @@ import numpy as np
 from PIL import Image
 from pyproj import Transformer
 
+from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
 from wms_client import fetch_wms_image
 
 
@@ -91,8 +92,8 @@ class Pose:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Generate camera image from WMS using camera roll/pitch/yaw.")
-    p.add_argument("--wms-url", required=True)
-    p.add_argument("--layer", required=True)
+    p.add_argument("--wms-url", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_url)
+    p.add_argument("--layer", default=DEFAULT_ORTHOPHOTO_SOURCE.layer)
     p.add_argument("--lat", type=float, required=True)
     p.add_argument("--lon", type=float, required=True)
     p.add_argument("--alt", type=float, required=True, help="Altitude AGL in meters")
@@ -103,8 +104,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--width", type=int, required=True)
     p.add_argument("--height", type=int, required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--wms-version", default="1.3.0")
-    p.add_argument("--format", default="image/png")
+    p.add_argument("--wms-version", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_version)
+    p.add_argument("--format", default=DEFAULT_ORTHOPHOTO_SOURCE.image_format)
     p.add_argument("--timeout", type=float, default=20.0)
     p.add_argument("--margin", type=float, default=1.15, help="Extra bbox margin factor")
     return p.parse_args()

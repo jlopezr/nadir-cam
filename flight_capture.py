@@ -11,10 +11,9 @@ from dataclasses import asdict
 from pathlib import Path
 
 from flight_plan import Coordinate, FlightPlan, plan_nadir_photo_positions_from_three_corners
+from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
 
 
-DEFAULT_WMS_URL = "https://www.ign.es/wms-inspire/pnoa-ma"
-DEFAULT_LAYER = "OI.OrthoimageCoverage"
 DEFAULT_DEM_WCS_URL = "https://servicios.idee.es/wcs-inspire/mdt"
 DEFAULT_DEM_COVERAGE = "Elevacion4258_25"
 
@@ -78,17 +77,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=30.0)
 
     nadir = parser.add_argument_group("nadir camera options")
-    nadir.add_argument("--wms-url", default=DEFAULT_WMS_URL)
-    nadir.add_argument("--layer", default=DEFAULT_LAYER)
-    nadir.add_argument("--wms-version", default="1.3.0")
-    nadir.add_argument("--format", default="image/png")
+    nadir.add_argument("--wms-url", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_url)
+    nadir.add_argument("--layer", default=DEFAULT_ORTHOPHOTO_SOURCE.layer)
+    nadir.add_argument("--wms-version", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_version)
+    nadir.add_argument("--format", default=DEFAULT_ORTHOPHOTO_SOURCE.image_format)
     nadir.add_argument("--margin", type=float, help="Extra footprint margin; defaults to the selected renderer's normal value")
 
     terrain = parser.add_argument_group("terrain camera options")
-    terrain.add_argument("--ortho-wms-url", default=DEFAULT_WMS_URL)
-    terrain.add_argument("--ortho-layer", default=DEFAULT_LAYER)
-    terrain.add_argument("--ortho-wms-version", default="1.3.0")
-    terrain.add_argument("--ortho-format", default="image/png")
+    terrain.add_argument("--ortho-wms-url", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_url)
+    terrain.add_argument("--ortho-layer", default=DEFAULT_ORTHOPHOTO_SOURCE.layer)
+    terrain.add_argument("--ortho-wms-version", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_version)
+    terrain.add_argument("--ortho-format", default=DEFAULT_ORTHOPHOTO_SOURCE.image_format)
     terrain.add_argument("--dem-wcs-url", default=DEFAULT_DEM_WCS_URL)
     terrain.add_argument("--dem-coverage", default=DEFAULT_DEM_COVERAGE)
     terrain.add_argument("--dem-wcs-version", default="2.0.1")
