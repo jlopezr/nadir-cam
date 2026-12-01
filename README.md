@@ -91,7 +91,7 @@ python terrain_cam.py \
   --out terrain-view.png
 ```
 
-The supplied `example.sh` and `example-*.bat` files provide additional runnable examples.
+The supplied `example*.sh` and `example-*.bat` files provide additional runnable examples. Run a Bash example with, for example, `./example-madrid.sh` after activating your Python environment.
 
 ## Command-line options
 
