@@ -1,72 +1,56 @@
-# Nadir / Oblique Virtual Camera from WMS
+# Virtual Nadir and Oblique Camera from WMS
 
-`nadir_cam_rpy.py` genera una imagen de cámara virtual a partir de una ortofoto servida por WMS y una pose completa de cámara:
+Generate a synthetic camera image from aerial imagery served through WMS. Given a camera position, altitude, orientation, field of view, and output resolution, the scripts retrieve the required orthophoto and render the view the camera would see.
 
-* latitud, longitud y altitud
-* roll, pitch y yaw
-* resolución de imagen y FOV horizontal
+The repository includes two renderers:
 
-La idea es sencilla: se proyectan los rayos de la cámara sobre un suelo plano, se pide al WMS la ortofoto que cubre esa huella y luego se rectifica con una homografía para obtener la vista que “vería” la cámara.
+| Script | Terrain model | Use case |
+| --- | --- | --- |
+| `nadir_cam.py` | Flat ground plane | Fast nadir or oblique previews |
+| `terrain_cam.py` | DEM retrieved through WCS | Terrain-aware views, especially in hilly areas |
 
-## Qué hace
+## How it works
 
-El script:
+Both scripts:
 
-1. Convierte `lat/lon` a `EPSG:3857`.
-2. Sitúa la cámara en esa posición con la altitud indicada.
-3. Construye una cámara pinhole a partir de `width`, `height` y `hfov`.
-4. Calcula los rayos de las esquinas de imagen.
-5. Aplica la orientación de cámara (`roll`, `pitch`, `yaw`).
-6. Intersecta esos rayos con el plano del suelo `z = 0`.
-7. Solicita al WMS una imagen que cubra ese `BBOX`.
-8. Aplica una transformación de perspectiva para obtener la imagen final.
+1. Convert the input latitude and longitude to Web Mercator (`EPSG:3857`).
+2. Build a pinhole camera from the image size and horizontal field of view.
+3. Apply the specified roll, pitch, and yaw to the camera rays.
+4. Retrieve the orthophoto that covers the projected ground footprint from a WMS server.
+5. Render the resulting image.
 
-## Suposiciones del modelo
+`nadir_cam.py` intersects rays with a flat plane at `z = 0` and uses a perspective transform. `terrain_cam.py` also downloads elevation data through WCS and performs per-pixel ray/terrain intersections, so the terrain affects the result.
 
-Este mini proyecto usa varias simplificaciones intencionadas:
+## Assumptions and coordinate conventions
 
-* terreno plano: `z_ground = 0`
-* la altitud de entrada es **AGL** en metros
-* la cámara y el dron están en el mismo punto
-* no se modela relieve ni DEM
-* no se modela distorsión de lente
-* el mundo local se trata como **ENU** (`x=este`, `y=norte`, `z=arriba`)
-* la ortofoto se solicita en `EPSG:3857`
+The camera pose uses these conventions:
 
-Estas simplificaciones son razonables para pruebas rápidas, simulación básica o validación visual.
+- Input altitude is **AGL** (above ground level), in metres.
+- The camera and drone are assumed to occupy the same point.
+- The local world frame is **ENU**: `x` east, `y` north, `z` up.
+- The neutral pose looks straight down; the top of the image points north and the right side points east.
+- `yaw = 0` points north; positive yaw turns clockwise.
+- Angles are expressed in degrees.
+- Orthophotos are requested in `EPSG:3857`.
 
-## Convención de orientación
+The flat-ground renderer deliberately does not model terrain, buildings, lens distortion, the horizon, or the sky. The terrain-aware renderer accounts for the DEM but still does not model buildings, vegetation, or lens distortion.
 
-La orientación de la cámara se interpreta con convención **aeronáutica clásica**:
+## Requirements
 
-* **roll**: giro alrededor del eje longitudinal
-* **pitch**: giro alrededor del eje lateral
-* **yaw**: giro alrededor del eje vertical
+Python 3.10 or later is recommended.
 
-En la pose neutra:
-
-* la cámara mira hacia abajo
-* la parte superior de la imagen apunta al **norte**
-* la derecha de la imagen apunta al **este**
-* `yaw = 0` corresponde a **norte**
-* `yaw` positivo gira en sentido **horario**
-
-## Requisitos
-
-Python 3.10+ recomendado.
-
-Dependencias:
+Install the project dependencies:
 
 ```bash
-pip install numpy opencv-python pillow requests pyproj
+pip install -r requirements.txt
 ```
 
-## Uso
+For `nadir_cam.py` alone, `rasterio` is not required, although installing the full requirements file is the simplest option.
 
-Ejemplo:
+## Quick start: flat-ground rendering
 
 ```bash
-python nadir_cam_rpy.py \
+python nadir_cam.py \
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --layer "OI.OrthoimageCoverage" \
   --lat 40.4168 \
@@ -81,42 +65,75 @@ python nadir_cam_rpy.py \
   --out frame.png
 ```
 
-## Parámetros principales
+The script saves the rendered image to `frame.png` and prints the projected ground corners and WMS bounding box.
 
-* `--wms-url`: URL base del servicio WMS
-* `--layer`: capa WMS a solicitar
-* `--lat`: latitud de la cámara en grados
-* `--lon`: longitud de la cámara en grados
-* `--alt`: altitud AGL en metros
-* `--roll`: roll en grados
-* `--pitch`: pitch en grados
-* `--yaw`: yaw en grados (`0=norte`, positivo horario)
-* `--hfov`: campo de visión horizontal en grados
-* `--width`: ancho de imagen en píxeles
-* `--height`: alto de imagen en píxeles
-* `--out`: fichero de salida
-* `--wms-version`: versión del WMS, por defecto `1.3.0`
-* `--format`: formato de imagen WMS, por defecto `image/png`
-* `--timeout`: timeout de la petición HTTP
-* `--margin`: margen extra aplicado al `BBOX`
+## Terrain-aware rendering
 
-## Salida
+Use `terrain_cam.py` when elevation changes matter. It needs both an orthophoto WMS service and a DEM WCS service:
 
-El script:
+```bash
+python terrain_cam.py \
+  --ortho-wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
+  --ortho-layer "OI.OrthoimageCoverage" \
+  --dem-wcs-url "https://servicios.idee.es/wcs-inspire/mdt" \
+  --dem-coverage "Elevacion4258_25" \
+  --lat 41.593333 \
+  --lon 1.837556 \
+  --alt 500 \
+  --roll 0 \
+  --pitch 12 \
+  --yaw 135 \
+  --hfov 70 \
+  --width 1280 \
+  --height 720 \
+  --src-width 1536 \
+  --src-height 1536 \
+  --out terrain-view.png
+```
 
-* guarda la imagen sintetizada en el fichero indicado por `--out`
-* imprime por consola:
+The supplied `example.sh` and `example-*.bat` files provide additional runnable examples.
 
-  * la ruta de salida
-  * las esquinas proyectadas sobre el suelo en `EPSG:3857`
-  * el `BBOX` solicitado al WMS
+## Command-line options
 
-## Limitaciones
+### Shared camera options
 
-* el terreno es completamente plano
-* no hay oclusiones por edificios
-* no hay horizonte ni cielo
-* no hay relieve ni modelo de elevaciones
-* `EPSG:3857` no es una proyección local exacta para fotogrametría precisa
-* en ángulos muy oblicuos algunos rayos pueden no intersectar correctamente el suelo
-* la calidad final depende de la resolución y cobertura del WMS
+| Option | Description |
+| --- | --- |
+| `--lat`, `--lon` | Camera latitude and longitude in degrees. |
+| `--alt` | Camera altitude AGL, in metres. |
+| `--roll`, `--pitch`, `--yaw` | Camera orientation in degrees. Defaults to `0`. |
+| `--hfov` | Horizontal field of view in degrees. |
+| `--width`, `--height` | Output image dimensions in pixels. |
+| `--out` | Output image path. |
+| `--timeout` | HTTP request timeout in seconds. |
+
+### `nadir_cam.py`
+
+| Option | Description |
+| --- | --- |
+| `--wms-url` | Base URL of the WMS service. |
+| `--layer` | WMS layer to request. |
+| `--wms-version` | WMS version; defaults to `1.3.0`. |
+| `--format` | WMS image format; defaults to `image/png`. |
+| `--margin` | Extra WMS bounding-box scale factor; defaults to `1.15`. |
+
+### `terrain_cam.py`
+
+| Option | Description |
+| --- | --- |
+| `--ortho-wms-url`, `--ortho-layer` | Orthophoto WMS endpoint and layer. |
+| `--dem-wcs-url`, `--dem-coverage` | DEM WCS endpoint and coverage identifier. |
+| `--ortho-wms-version`, `--ortho-format` | Orthophoto WMS version and format. |
+| `--dem-wcs-version`, `--dem-format` | DEM WCS version and format. Defaults are `2.0.1` and `image/tiff`. |
+| `--src-width`, `--src-height` | Resolution requested for the source orthophoto and DEM. |
+| `--margin` | Extra footprint scale factor. |
+| `--terrain-extra-m` | Additional terrain bounding-box padding in metres. |
+| `--march-steps`, `--bisection-steps` | Accuracy controls for ray/terrain intersection. |
+| `--chunk-size` | Pixels processed per rendering chunk. |
+
+## Limitations
+
+- `EPSG:3857` is convenient for web mapping but is not a locally exact projection for precision photogrammetry.
+- Very oblique views can include rays that do not intersect the terrain as expected.
+- Output quality depends on the coverage and resolution of the upstream WMS and WCS services.
+- The terrain renderer supports IGN coverage identifiers beginning with `Elevacion4258_` or `Elevacion25830_`.

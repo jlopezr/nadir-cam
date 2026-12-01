@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""
-terrain_cam_wcs.py
+"""Generate a virtual camera image using a WMS orthophoto and WCS DEM.
 
-Genera una imagen de cámara virtual usando:
-- ortofoto por WMS
-- DEM por WCS
+Model:
+- input altitude is AGL
+- the DEM supplies terrain elevation
+- the camera uses the standard aeronautical roll/pitch/yaw convention
+- local world frame: ENU (x=east, y=north, z=up)
+- yaw: 0=north, positive clockwise
 
-Modelo:
-- la altitud de entrada es AGL
-- el DEM aporta el relieve
-- la cámara usa convención aeronáutica clásica roll/pitch/yaw
-- mundo local ENU: x=este, y=norte, z=arriba
-- yaw: 0=norte, positivo horario
-
-Notas:
-- la ortofoto se pide en EPSG:3857
-- el DEM se pide en EPSG:3857
-- el script asume que el WCS devuelve un GeoTIFF legible por rasterio
-- el render ya no usa homografía: hace intersección rayo-terreno por píxel
+Notes:
+- the orthophoto and DEM are requested in EPSG:3857
+- the WCS response must be a GeoTIFF readable by rasterio
+- rendering uses per-pixel ray/terrain intersections rather than a homography
 """
 
 from __future__ import annotations
@@ -67,7 +61,7 @@ class CameraSpec:
 
     @property
     def fy(self) -> float:
-        return self.fx  # píxel cuadrado
+        return self.fx  # Square pixels are assumed.
 
     @property
     def cx(self) -> float:
@@ -184,8 +178,8 @@ def fetch_wms_image(
     content_type = r.headers.get("Content-Type", "")
     if "image" not in content_type.lower():
         raise RuntimeError(
-            f"El servidor WMS no devolvió imagen. Content-Type={content_type!r}. "
-            f"Respuesta={r.text[:300]!r}"
+            f"The WMS server did not return an image. Content-Type={content_type!r}. "
+            f"Response={r.text[:300]!r}"
         )
 
     img = Image.open(BytesIO(r.content)).convert("RGB")
@@ -204,28 +198,28 @@ def fetch_wcs_dem(
     timeout_s: float,
 ) -> tuple[np.ndarray, rasterio.Affine]:
     """
-    Descarga un DEM del IGN por WCS 2.0.1 y lo reproyecta a EPSG:3857.
+    Download an IGN DEM through WCS 2.0.1 and reproject it to EPSG:3857.
 
-    Así el resto del pipeline puede seguir trabajando íntegramente en 3857.
+    This keeps the rest of the pipeline entirely in EPSG:3857.
     """
 
     if version != "2.0.1":
-        raise ValueError("Esta implementación está preparada para WCS 2.0.1 del IGN")
+        raise ValueError("This implementation supports IGN WCS 2.0.1")
 
     minx, miny, maxx, maxy = bbox_3857
 
-    # CRS nativo según CoverageId del IGN
+    # Native CRS based on the IGN CoverageId.
     if coverage.startswith("Elevacion4258_"):
         coverage_crs = "EPSG:4258"
     elif coverage.startswith("Elevacion25830_"):
         coverage_crs = "EPSG:25830"
     else:
         raise ValueError(
-            f"No sé qué CRS usa la cobertura {coverage!r}. "
-            "Este código soporta Elevacion4258_* y Elevacion25830_*."
+            f"Unknown CRS for coverage {coverage!r}. "
+            "This code supports Elevacion4258_* and Elevacion25830_*."
         )
 
-    # Transformar el bbox solicitado (3857) al CRS nativo de la cobertura
+    # Transform the requested EPSG:3857 bounding box to the coverage's native CRS.
     transformer = Transformer.from_crs("EPSG:3857", coverage_crs, always_xy=True)
     x1, y1 = transformer.transform(minx, miny)
     x2, y2 = transformer.transform(maxx, maxy)
@@ -250,8 +244,8 @@ def fetch_wcs_dem(
     content_type = r.headers.get("Content-Type", "").lower()
     if not any(x in content_type for x in ["image/tiff", "image/geotiff", "geotiff", "tiff", "application/octet-stream"]):
         raise RuntimeError(
-            f"El servidor WCS no devolvió un GeoTIFF reconocible. "
-            f"Content-Type={content_type!r}. Respuesta={r.text[:500]!r}"
+            f"The WCS server did not return a recognisable GeoTIFF. "
+            f"Content-Type={content_type!r}. Response={r.text[:500]!r}"
         )
 
     with MemoryFile(r.content) as memfile:
@@ -265,9 +259,9 @@ def fetch_wcs_dem(
             src_crs = ds.crs
 
             if src_crs is None:
-                raise RuntimeError("El GeoTIFF del WCS no incluye CRS")
+                raise RuntimeError("The WCS GeoTIFF does not include a CRS")
 
-            # Reproyectar a 3857 para que el resto del script siga igual
+            # Reproject to EPSG:3857 so the rest of the script remains unchanged.
             dst_transform = from_bounds(minx, miny, maxx, maxy, width_px, height_px)
             dst_dem = np.full((height_px, width_px), np.nan, dtype=np.float64)
 
@@ -318,30 +312,30 @@ def rot_z(a: float) -> np.ndarray:
 
 def camera_to_world_rotation(roll_deg: float, pitch_deg: float, yaw_deg: float) -> np.ndarray:
     """
-    R_cw: vector en cámara -> vector en mundo ENU
-    usando convención aeronáutica clásica:
+    R_cw: camera-frame vector -> ENU world-frame vector, using the
+    standard aeronautical convention:
 
-    - roll:  alrededor del eje longitudinal
-    - pitch: alrededor del eje lateral
-    - yaw:   alrededor del eje vertical
-    - yaw = 0 -> norte
-    - yaw positivo -> horario
+    - roll: around the longitudinal axis
+    - pitch: around the lateral axis
+    - yaw: around the vertical axis
+    - yaw = 0 -> north
+    - positive yaw -> clockwise
 
-    Cámara:
-    - x_cam = derecha en imagen
-    - y_cam = abajo en imagen
-    - z_cam = eje óptico, hacia delante
+    Camera:
+    - x_cam = image right
+    - y_cam = image down
+    - z_cam = forward optical axis
 
-    Pose neutra:
-    - cámara mirando hacia abajo
-    - parte superior de la imagen = norte
-    - derecha de la imagen = este
+    Neutral pose:
+    - camera looking down
+    - top of image = north
+    - image right = east
     """
     roll = math.radians(roll_deg)
     pitch = math.radians(pitch_deg)
     yaw = math.radians(yaw_deg)
 
-    # camera -> body aeronáutico
+    # Camera -> aeronautical body frame
     # x_body (forward) = -y_cam
     # y_body (right)   = +x_cam
     # z_body (down)    = +z_cam
@@ -495,8 +489,8 @@ def estimate_fetch_bbox(
     terrain_extra_m: float,
 ) -> Tuple[float, float, float, float]:
     """
-    Estima un bbox suficientemente grande usando la huella aproximada
-    sobre un plano local z=0 solo para decidir qué DEM/ortofoto pedir.
+    Estimate a sufficiently large bounding box from the approximate footprint
+    on a local z=0 plane, solely to determine which DEM and orthophoto to fetch.
     """
     r_cw = camera_to_world_rotation(pose.roll_deg, pose.pitch_deg, pose.yaw_deg)
 
@@ -517,8 +511,8 @@ def estimate_fetch_bbox(
         ray_cam = pixel_to_camera_ray(np.array([u]), np.array([v]), cam)[0]
         ray_world = r_cw @ ray_cam
 
-        # Para estimar el área a descargar, usamos z=0 local.
-        # Si el rayo sale casi horizontal o hacia arriba, forzamos una distancia grande.
+        # Use local z=0 to estimate the fetch area.
+        # If the ray is nearly horizontal or upward-facing, force a large distance.
         if ray_world[2] < -1e-3:
             t = pose.alt_agl_m / (-ray_world[2])
         else:
@@ -696,11 +690,11 @@ def main() -> int:
     args = parse_args()
 
     if args.alt <= 0:
-        raise ValueError("La altitud debe ser > 0")
+        raise ValueError("Altitude must be > 0")
     if not (0 < args.hfov < 179):
-        raise ValueError("hfov debe estar entre 0 y 179 grados")
+        raise ValueError("hfov must be between 0 and 179 degrees")
     if args.src_width < 2 or args.src_height < 2:
-        raise ValueError("src-width y src-height deben ser >= 2")
+        raise ValueError("src-width and src-height must be >= 2")
 
     cam = CameraSpec(
         width_px=args.width,
@@ -728,7 +722,7 @@ def main() -> int:
         terrain_extra_m=args.terrain_extra_m,
     )
 
-    print(f"BBOX solicitado: {bbox_3857}")
+    print(f"Requested BBOX: {bbox_3857}")
 
     dem, dem_transform = fetch_wcs_dem(
         wcs_url=args.dem_wcs_url,
@@ -750,7 +744,7 @@ def main() -> int:
     )[0]
 
     if not np.isfinite(center_ground_z):
-        raise RuntimeError("No se pudo muestrear la elevación del DEM en la posición de la cámara")
+        raise RuntimeError("Could not sample DEM elevation at the camera position")
 
     ortho_rgb, ortho_transform = fetch_wms_image(
         wms_url=args.ortho_wms_url,
@@ -781,9 +775,9 @@ def main() -> int:
 
     Image.fromarray(out).save(args.out)
 
-    print(f"Imagen guardada en: {args.out}")
-    print(f"Elevación terreno en cámara: {center_ground_z:.3f} m")
-    print(f"Altitud cámara absoluta aprox: {center_ground_z + pose.alt_agl_m:.3f} m")
+    print(f"Image saved to: {args.out}")
+    print(f"Ground elevation at camera: {center_ground_z:.3f} m")
+    print(f"Approximate absolute camera altitude: {center_ground_z + pose.alt_agl_m:.3f} m")
 
     return 0
 

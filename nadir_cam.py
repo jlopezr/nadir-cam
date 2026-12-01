@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""
-nadir_cam_rpy.py
+"""Generate a virtual camera image from WMS imagery using a complete pose.
 
-Cámara virtual desde WMS usando pose completa de cámara:
-- lat, lon, alt
-- roll, pitch, yaw
+Inputs:
+- latitude, longitude, and altitude
+- roll, pitch, and yaw
 
-Suposiciones:
-- terreno plano: z_ground = 0
-- altitud es AGL en metros
-- cámara y dron están en el mismo punto
-- los ángulos son los de la cámara
-- la cámara en pose neutra mira hacia abajo
-- marco mundo local ENU: x=este, y=norte, z=arriba
-- yaw: 0=norte, positivo horario
+Assumptions:
+- flat ground: z_ground = 0
+- altitude is AGL, in metres
+- the camera and drone occupy the same point
+- angles describe the camera orientation
+- the neutral camera pose looks down
+- local world frame: ENU (x=east, y=north, z=up)
+- yaw: 0=north, positive clockwise
 
-Ejemplo:
-python nadir_cam_rpy.py \
+Example:
+python nadir_cam.py \
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --layer "OI.OrthoimageCoverage" \
   --lat 40.4168 \
@@ -71,7 +70,7 @@ class CameraSpec:
 
     @property
     def fy(self) -> float:
-        return self.fx  # asumimos píxel cuadrado
+        return self.fx  # Square pixels are assumed.
 
     @property
     def cx(self) -> float:
@@ -156,8 +155,8 @@ def fetch_wms_image(
     content_type = r.headers.get("Content-Type", "")
     if "image" not in content_type.lower():
         raise RuntimeError(
-            f"El servidor WMS no devolvió imagen. Content-Type={content_type!r}. "
-            f"Respuesta={r.text[:300]!r}"
+            f"The WMS server did not return an image. Content-Type={content_type!r}. "
+            f"Response={r.text[:300]!r}"
         )
 
     return Image.open(BytesIO(r.content)).convert("RGB")
@@ -202,36 +201,36 @@ def rot_z(a: float) -> np.ndarray:
 
 def camera_to_world_rotation(roll_deg: float, pitch_deg: float, yaw_deg: float) -> np.ndarray:
     """
-    Construye R_cw: vector en cámara -> vector en mundo ENU
-    usando convención aeronáutica clásica:
+    Build R_cw: camera-frame vector -> ENU world-frame vector,
+    using the standard aeronautical convention:
 
-    - roll:  rotación alrededor del eje longitudinal (forward)
-    - pitch: rotación alrededor del eje lateral (right)
-    - yaw:   rotación alrededor del eje vertical (down), con
-             0 = norte y positivo en sentido horario
+    - roll: rotation around the longitudinal (forward) axis
+    - pitch: rotation around the lateral (right) axis
+    - yaw: rotation around the vertical (down) axis; 0 = north and
+      positive values rotate clockwise
 
-    Marcos:
-    - Cámara:
-        x_cam = derecha en imagen
-        y_cam = abajo en imagen
-        z_cam = eje óptico, hacia delante
-    - Cuerpo aeronáutico asociado a la cámara:
-        x_body = "forward" = arriba en imagen
-        y_body = "right"   = derecha en imagen
-        z_body = "down"    = eje óptico
-    - Mundo:
-        ENU = (este, norte, arriba)
+    Frames:
+    - Camera:
+        x_cam = image right
+        y_cam = image down
+        z_cam = forward optical axis
+    - Aeronautical body frame associated with the camera:
+        x_body = "forward" = image up
+        y_body = "right"   = image right
+        z_body = "down"    = optical axis
+    - World:
+        ENU = (east, north, up)
 
-    En pose neutra (roll=pitch=yaw=0):
-    - la cámara mira hacia abajo
-    - la parte superior de la imagen apunta al norte
-    - la derecha de la imagen apunta al este
+    In the neutral pose (roll=pitch=yaw=0):
+    - the camera looks down
+    - the top of the image points north
+    - the right side of the image points east
     """
     roll = math.radians(roll_deg)
     pitch = math.radians(pitch_deg)
     yaw = math.radians(yaw_deg)
 
-    # Cámara -> body aeronáutico
+    # Camera -> aeronautical body frame
     # x_body (forward) = -y_cam
     # y_body (right)   = +x_cam
     # z_body (down)    = +z_cam
@@ -241,7 +240,7 @@ def camera_to_world_rotation(roll_deg: float, pitch_deg: float, yaw_deg: float) 
         [0,  0,  1],
     ], dtype=np.float64)
 
-    # Body -> NED con convención aeronáutica estándar:
+    # Body -> NED, using the standard aeronautical convention:
     # yaw (z), pitch (y), roll (x)
     r_nb = rot_z(yaw) @ rot_y(pitch) @ rot_x(roll)
 
@@ -267,15 +266,15 @@ def intersect_ray_with_ground(
     z_ground: float = 0.0,
 ) -> np.ndarray:
     """
-    Intersección de un rayo P = cam_pos + t * ray con el plano z=z_ground.
+    Intersect ray P = cam_pos + t * ray with plane z=z_ground.
     """
     dz = ray_world[2]
     if abs(dz) < 1e-9:
-        raise ValueError("Rayo casi paralelo al suelo")
+        raise ValueError("Ray is almost parallel to the ground")
 
     t = (z_ground - cam_pos_world[2]) / dz
     if t <= 0:
-        raise ValueError("El rayo no intersecta el suelo delante de la cámara")
+        raise ValueError("Ray does not intersect the ground in front of the camera")
 
     return cam_pos_world + t * ray_world
 
@@ -311,7 +310,7 @@ def world_xy_to_image_px(
     ys = points_xy[:, 1]
 
     us = (xs - minx) / (maxx - minx) * img_w
-    vs = (maxy - ys) / (maxy - miny) * img_h  # y imagen hacia abajo
+    vs = (maxy - ys) / (maxy - miny) * img_h  # Image y-axis points down.
 
     return np.stack([us, vs], axis=1).astype(np.float32)
 
@@ -320,9 +319,9 @@ def main() -> int:
     args = parse_args()
 
     if args.alt <= 0:
-        raise ValueError("La altitud debe ser > 0")
+        raise ValueError("Altitude must be > 0")
     if not (0 < args.hfov < 179):
-        raise ValueError("hfov debe estar entre 0 y 179 grados")
+        raise ValueError("hfov must be between 0 and 179 degrees")
 
     cam = CameraSpec(
         width_px=args.width,
@@ -343,7 +342,7 @@ def main() -> int:
     cam_pos_world = np.array([center_x, center_y, pose.alt_agl_m], dtype=np.float64)
     r_cw = camera_to_world_rotation(pose.roll_deg, pose.pitch_deg, pose.yaw_deg)
 
-    # corners de imagen
+    # Image corners
     img_corners_uv = np.array([
         [0, 0],
         [cam.width_px - 1, 0],
@@ -402,11 +401,11 @@ def main() -> int:
     out_img = cv_to_pil(out_bgr)
     out_img.save(args.out)
 
-    print(f"Imagen guardada en: {args.out}")
+    print(f"Image saved to: {args.out}")
     print("Ground corners (EPSG:3857):")
     for i, p in enumerate(ground_pts):
         print(f"  corner_{i}: x={p[0]:.3f}, y={p[1]:.3f}")
-    print(f"BBOX solicitado: {bbox_3857}")
+    print(f"Requested BBOX: {bbox_3857}")
 
     return 0
 
