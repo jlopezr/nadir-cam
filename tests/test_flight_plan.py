@@ -1,18 +1,19 @@
 import math
+import random
 import unittest
 from argparse import Namespace
 from pathlib import Path
 
-from flight_plan import Coordinate, plan_nadir_photo_positions, plan_nadir_photo_positions_from_three_corners
-from flight_plan_preview import footprint_polygons_3857
-from flight_capture import build_render_command
+from nadircam.planning.flight_plan import Coordinate, plan_nadir_photo_positions, plan_nadir_photo_positions_from_three_corners
+from nadircam.workflows.preview import footprint_polygons_3857
+from nadircam.workflows.capture import build_render_command, simulate_pose
 
 
 class FlightPlanTests(unittest.TestCase):
     def test_axis_positions_are_evenly_spaced_and_symmetric(self):
         # A 500 m span with a 200 m footprint and 100 m requested spacing
         # requires three gaps of 100 m; use a non-divisible case below.
-        from flight_plan import _axis_centres
+        from nadircam.planning.flight_plan import _axis_centres
         centres = _axis_centres(0, 550, 200, 100)
         gaps = [right - left for left, right in zip(centres, centres[1:])]
         self.assertTrue(all(math.isclose(gap, gaps[0]) for gap in gaps))
@@ -73,10 +74,24 @@ class FlightPlanTests(unittest.TestCase):
         waypoint = plan_nadir_photo_positions(
             Coordinate(40, -3), Coordinate(40.0001, -2.9999), 120, .7, .8, 70, 1000, 800,
         ).waypoints[0]
-        command = build_render_command(args, waypoint, 25, Path("photo-001.png"))
-        self.assertIn("nadir_cam.py", command[1])
-        self.assertEqual(command[command.index("--yaw") + 1], "25")
+        pose = simulate_pose(waypoint, 25, 0, 0, random.Random(42))
+        command = build_render_command(args, pose, Path("photo-001.png"))
+        self.assertEqual(command[1:3], ["-m", "nadircam.rendering.nadir"])
+        self.assertEqual(command[command.index("--yaw") + 1], "25.0")
         self.assertEqual(command[command.index("--wms-url") + 1], "https://example.test/wms")
+
+    def test_pose_noise_is_reproducible_and_zero_noise_keeps_the_plan(self):
+        waypoint = plan_nadir_photo_positions(
+            Coordinate(40, -3), Coordinate(40.0001, -2.9999), 120, .7, .8, 70, 1000, 800,
+        ).waypoints[0]
+        exact = simulate_pose(waypoint, 20, 0, 0, random.Random(3))
+        self.assertEqual(exact.simulated_lat_deg, waypoint.lat_deg)
+        self.assertEqual(exact.simulated_lon_deg, waypoint.lon_deg)
+        self.assertEqual((exact.roll_deg, exact.pitch_deg, exact.yaw_deg), (0, 0, 20))
+        noisy_a = simulate_pose(waypoint, 20, 1, .2, random.Random(3))
+        noisy_b = simulate_pose(waypoint, 20, 1, .2, random.Random(3))
+        self.assertEqual(noisy_a, noisy_b)
+        self.assertNotEqual(noisy_a.simulated_lat_deg, waypoint.lat_deg)
 
 
 if __name__ == "__main__":

@@ -31,8 +31,8 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds
 from rasterio.warp import reproject, Resampling
 
-from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
-from wms_client import fetch_wms_image
+from nadircam.config.sources import DEFAULT_ORTHOPHOTO_SOURCE
+from nadircam.rendering.wms import fetch_wms_image
 
 
 # ---------------------------------------------------------------------

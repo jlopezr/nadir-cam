@@ -2,43 +2,44 @@
 setlocal
 
 REM ============================================
-REM Prueba con relieve evidente: Pirineos
-REM - Vista oblicua para que el DEM se note más
+REM Test sencillo para terrain-render
+REM - Vista nadir
+REM - Madrid centro
 REM - Orto PNOA por WMS
 REM - MDT IGN por WCS 2.0.1
 REM ============================================
 
-set SCRIPT=terrain_cam.py
+set SCRIPT=terrain-render
 
-python "%SCRIPT%" ^
+uv run %SCRIPT% ^
   --ortho-wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --ortho-layer "OI.OrthoimageCoverage" ^
   --dem-wcs-url "https://servicios.idee.es/wcs-inspire/mdt" ^
   --dem-coverage "Elevacion4258_25" ^
   --dem-wcs-version "2.0.1" ^
   --dem-format "image/tiff" ^
-  --lat 42.6330 ^
-  --lon 0.0000 ^
-  --alt 800 ^
+  --lat 40.4168 ^
+  --lon -3.7038 ^
+  --alt 120 ^
   --roll 0 ^
-  --pitch 20 ^
-  --yaw 110 ^
+  --pitch 0 ^
+  --yaw 0 ^
   --hfov 70 ^
   --width 1280 ^
   --height 720 ^
-  --src-width 1536 ^
-  --src-height 1536 ^
-  --timeout 40 ^
-  --out "test_dem_pirineos.png"
+  --src-width 1024 ^
+  --src-height 1024 ^
+  --timeout 30 ^
+  --out "test_dem_madrid.png"
 
 echo.
 if errorlevel 1 (
   echo ERROR al ejecutar la prueba.
   echo.
-  echo Sugerencias:
-  echo   1. Probar otro CoverageId del IGN
-  echo   2. Subir src-width/src-height a 2048
-  echo   3. Bajar pitch a 10 si la vista sale rara
+  echo Si falla el WCS del IGN, lo siguiente a revisar es:
+  echo   1. El CoverageId
+  echo   2. El CRS nativo que espera esa cobertura
+  echo   3. El formato devuelto por GetCoverage
 ) else (
-  echo OK. Imagen generada: test_dem_pirineos.png
+  echo OK. Imagen generada: test_dem_madrid.png
 )

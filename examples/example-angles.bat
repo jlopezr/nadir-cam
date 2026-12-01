@@ -1,4 +1,4 @@
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -12,7 +12,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out yaw00.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -26,7 +26,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out yaw45.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -40,7 +40,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out yaw90.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -54,7 +54,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out pitch00.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -68,7 +68,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out pitch10.png
 
-  python nadir_cam.py ^
+  uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -82,7 +82,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out pitch20.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -96,7 +96,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out pitch30.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -110,7 +110,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out pitch45.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -124,7 +124,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out roll00.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -138,7 +138,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out roll10.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -152,7 +152,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out roll20.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^
@@ -166,7 +166,7 @@ python nadir_cam.py ^
   --height 720 ^
   --out roll30.png
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.525242092699614 ^

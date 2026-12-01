@@ -15,7 +15,7 @@ Assumptions:
 - yaw: 0=north, positive clockwise
 
 Example:
-python nadir_cam.py \
+uv run nadir-render \
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --layer "OI.OrthoimageCoverage" \
   --lat 40.4168 \
@@ -41,8 +41,8 @@ import numpy as np
 from PIL import Image
 from pyproj import Transformer
 
-from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
-from wms_client import fetch_wms_image
+from nadircam.config.sources import DEFAULT_ORTHOPHOTO_SOURCE
+from nadircam.rendering.wms import fetch_wms_image
 
 
 @dataclass

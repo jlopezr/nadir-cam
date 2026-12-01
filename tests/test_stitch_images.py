@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from stitch_images import input_images
+from nadircam.workflows.stitch import input_images
 
 
 class StitchImageTests(unittest.TestCase):

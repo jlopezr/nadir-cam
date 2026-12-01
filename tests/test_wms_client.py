@@ -5,8 +5,8 @@ import unittest
 from PIL import Image
 from requests import Response
 
-from wms_client import fetch_wms_image
-from map_sources import DEFAULT_ORTHOPHOTO_SOURCE, OrthophotoSource
+from nadircam.config.sources import DEFAULT_ORTHOPHOTO_SOURCE, OrthophotoSource
+from nadircam.rendering.wms import fetch_wms_image
 
 
 def response(status_code: int, content: bytes, content_type: str) -> Response:
@@ -29,9 +29,9 @@ class WmsClientTests(unittest.TestCase):
         Image.new("RGB", (2, 3), "white").save(stream, format="PNG")
         transient = response(502, b"Bad gateway", "text/plain")
         success = response(200, stream.getvalue(), "image/png")
-        with patch("wms_client.requests.get", side_effect=(transient, success)) as get, \
-             patch("wms_client.time.sleep") as sleep, \
-             patch("wms_client.random.uniform", return_value=0.0):
+        with patch("nadircam.rendering.wms.requests.get", side_effect=(transient, success)) as get, \
+             patch("nadircam.rendering.wms.time.sleep") as sleep, \
+             patch("nadircam.rendering.wms.random.uniform", return_value=0.0):
             image = fetch_wms_image("https://example.test/wms", "ortho", (0, 0, 1, 1), 2, 3, "image/png", "1.3.0", 5)
 
         self.assertEqual(image.size, (2, 3))

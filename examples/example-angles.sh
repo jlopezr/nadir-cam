@@ -8,7 +8,7 @@ run_case() {
   local angle="$2"
   local output="$3"
 
-  python nadir_cam.py \
+  uv run nadir-render \
     --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
     --layer "OI.OrthoimageCoverage" \
     --lat 41.525242092699614 \

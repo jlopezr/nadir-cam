@@ -1,3 +1,9 @@
 venv
+.venv/
 *.png
 __pycache__/
+*.egg-info/
+.DS_Store
+flight-plan.json
+capture-poses.json
+comparison*.json

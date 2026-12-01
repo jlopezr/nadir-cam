@@ -1,5 +1,5 @@
 #!/bin/bash
-python nadir_cam.py \
+uv run nadir-render \
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --layer "OI.OrthoimageCoverage" \
   --lat 40.4168 \

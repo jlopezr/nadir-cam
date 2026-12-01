@@ -6,17 +6,17 @@ The repository includes two renderers:
 
 | Script | Terrain model | Use case |
 | --- | --- | --- |
-| `nadir_cam.py` | Flat ground plane | Fast nadir or oblique previews |
-| `terrain_cam.py` | DEM retrieved through WCS | Terrain-aware views, especially in hilly areas |
+| `nadir-render` | Flat ground plane | Fast nadir or oblique previews |
+| `terrain-render` | DEM retrieved through WCS | Terrain-aware views, especially in hilly areas |
 
-It also includes two flight-planning tools:
+It also includes flight-planning and image-processing workflows:
 
 | Module | Responsibility |
 | --- | --- |
-| `flight_plan.py` | Pure geometry: validates survey inputs and produces ordered photo centres plus each photo's four ground-footprint corners. It makes no network or image requests. |
-| `flight_plan_preview.py` | Presentation: fetches one orthophoto and renders either an overview or highlighted per-photo images from an existing `FlightPlan`. |
+| `nadircam.planning.flight_plan` | Pure geometry: validates survey inputs and produces ordered photo centres plus each photo's four ground-footprint corners. It makes no network or image requests. |
+| `nadircam.workflows.preview` | Presentation: fetches one orthophoto and renders either an overview or highlighted per-photo images from an existing `FlightPlan`. |
 
-`wms_client.py` is the shared WMS image client used by both camera renderers and
+`nadircam.rendering.wms` is the shared WMS image client used by both camera renderers and
 flight-plan previews. This keeps map retrieval independent of the planning and
 visualisation logic.
 
@@ -25,12 +25,11 @@ Transient WMS errors are retried automatically: network failures and HTTP 429,
 small jitter. A server-provided `Retry-After` delay is honoured (up to one
 minute); invalid requests and other client errors fail immediately.
 
-## Configurar la ortofoto por defecto
+## Configure the default orthophoto
 
-Edita [map_sources.py](map_sources.py) para cambiar el WMS, capa, versión y
-formato que usan por defecto todos los programas: `nadir_cam.py`,
-`terrain_cam.py`, `flight_plan_preview.py` y `flight_capture.py`. Por ejemplo,
-para usar la ortofoto vigente del ICGC en Cataluña:
+Edit [sources.py](src/nadircam/config/sources.py) to change the default WMS,
+layer, version, and format for every command. For example, to use ICGC's
+current Catalonia orthophoto:
 
 ```python
 DEFAULT_ORTHOPHOTO_SOURCE = OrthophotoSource(
@@ -39,11 +38,10 @@ DEFAULT_ORTHOPHOTO_SOURCE = OrthophotoSource(
 )
 ```
 
-Los parámetros de línea de comandos (`--wms-url` y `--layer`, o sus variantes
-`--ortho-wms-url` y `--ortho-layer`) siguen teniendo prioridad para una única
-ejecución.
+Command-line options (`--wms-url` and `--layer`, or `--ortho-wms-url` and
+`--ortho-layer`) still take precedence for a single invocation.
 
-`flight_capture.py` combines the planner with either renderer, saving one
+`flight-capture` combines the planner with either renderer, saving one
 synthetic camera image for every waypoint in a flight plan.
 
 ## How it works
@@ -56,7 +54,7 @@ Both scripts:
 4. Retrieve the orthophoto that covers the projected ground footprint from a WMS server.
 5. Render the resulting image.
 
-`nadir_cam.py` intersects rays with a flat plane at `z = 0` and uses a perspective transform. `terrain_cam.py` also downloads elevation data through WCS and performs per-pixel ray/terrain intersections, so the terrain affects the result.
+`nadir-render` intersects rays with a flat plane at `z = 0` and uses a perspective transform. `terrain-render` also downloads elevation data through WCS and performs per-pixel ray/terrain intersections, so the terrain affects the result.
 
 ## Assumptions and coordinate conventions
 
@@ -76,24 +74,44 @@ The flat-ground renderer deliberately does not model terrain, buildings, lens di
 
 Python 3.10 or later is recommended.
 
-Install the project dependencies:
+Create the managed environment and install the project dependencies:
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ```
 
-For `nadir_cam.py` alone, `rasterio` is not required, although installing the full requirements file is the simplest option.
+This installs the package from `src/` and its commands into the project
+environment managed by `uv`.
 
 Run the test suite with:
 
 ```bash
-python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```
+
+## Code layout
+
+The main package lives in `src/nadircam/`:
+
+```text
+config/     default WMS providers
+planning/   geometry and flight planning
+rendering/  WMS client and nadir/terrain renderers
+workflows/  batch capture, preview, stitching, reference, and evaluation
+```
+
+After installing the package, use the commands
+`nadir-render`, `terrain-render`, `flight-plan`, `flight-capture`,
+`flight-preview`, `flight-stitch`, `flight-reference` y `flight-evaluate`.
+
+The suite includes a real WMS integration test in Barcelona. It automatically
+checks that `yaw=0` makes the image top point north and `yaw=90` point east.
+Running the full suite therefore requires network access and the ICGC WMS.
 
 ## Quick start: flat-ground rendering
 
 ```bash
-python nadir_cam.py \
+uv run nadir-render \
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --layer "OI.OrthoimageCoverage" \
   --lat 40.4168 \
@@ -108,14 +126,14 @@ python nadir_cam.py \
   --out frame.png
 ```
 
-The script saves the rendered image to `frame.png` and prints the projected ground corners and WMS bounding box.
+The command saves `frame.png` and prints the projected ground corners and WMS bounding box.
 
 ## Terrain-aware rendering
 
-Use `terrain_cam.py` when elevation changes matter. It needs both an orthophoto WMS service and a DEM WCS service:
+Use `terrain-render` when elevation changes matter. It needs both an orthophoto WMS service and a DEM WCS service:
 
 ```bash
-python terrain_cam.py \
+uv run terrain-render \
   --ortho-wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --ortho-layer "OI.OrthoimageCoverage" \
   --dem-wcs-url "https://servicios.idee.es/wcs-inspire/mdt" \
@@ -134,11 +152,12 @@ python terrain_cam.py \
   --out terrain-view.png
 ```
 
-The supplied `example*.sh` and `example-*.bat` files provide additional runnable examples. Run a Bash example with, for example, `./example-madrid.sh` after activating your Python environment.
+The supplied examples are in `examples/`. Run one from the repository root,
+for example: `./examples/example-madrid.sh`.
 
 ## Planning a nadir photo grid
 
-`flight_plan.py` produces the camera-centre coordinates required to cover a
+`flight-plan` produces the camera-centre coordinates required to cover a
 rectangular area with overlapping straight-down photos. For an oriented
 rectangle, use three adjacent corners: A is the shared corner, B is the end of
 the cross-track/right edge, and C is the end of the along-track/top edge.
@@ -150,7 +169,7 @@ the remainder evenly across the row or column. The plan therefore remains
 symmetric, and the actual overlap is equal to or greater than requested.
 
 ```bash
-python flight_plan.py \
+uv run flight-plan \
   --corner-a 41.3840 2.1700 \
   --corner-b 41.3840 2.1750 \
   --corner-c 41.3860 2.1700 \
@@ -158,8 +177,7 @@ python flight_plan.py \
   --horizontal-overlap 0.70 \
   --vertical-overlap 0.80 \
   --hfov 70 \
-  --width 4000 --height 3000 \
-  --heading 0
+  --width 4000 --height 3000
 ```
 
 It writes JSON containing footprint size and spacing in metres, ordered
@@ -173,7 +191,7 @@ flat ground and a truly nadir camera.
 To see the plan over a single orthophoto, run the companion preview program:
 
 ```bash
-python flight_plan_preview.py --out flight-plan-preview.png
+uv run flight-preview --out flight-plan-preview.png
 ```
 
 It has sensible defaults for a small area in Barcelona. Use the same planning
@@ -186,7 +204,7 @@ To create one image per planned photo, each with its own footprint highlighted,
 add an output directory:
 
 ```bash
-python flight_plan_preview.py --individual-images highlighted-photos
+uv run flight-preview --individual-images highlighted-photos
 ```
 
 This writes files such as `highlighted-photos/photo-001.png`. The highlighted
@@ -195,7 +213,7 @@ as faint grey outlines for context.
 
 ## Rendering every flight-plan photo
 
-`flight_capture.py` plans the flight from three corners and renders every
+`flight-capture` plans the flight from three corners and renders every
 planned photo into one directory. It also saves `flight-plan.json` there, so
 each `photo-001.png`, `photo-002.png`, and so on can be matched to its centre
 and footprint.
@@ -203,7 +221,7 @@ and footprint.
 The default `--camera nadir` uses the flat-ground renderer:
 
 ```bash
-python flight_capture.py \
+uv run flight-capture \
   --corner-a 41.3840 2.1700 \
   --corner-b 41.3840 2.1750 \
   --corner-c 41.3860 2.1700 \
@@ -215,67 +233,88 @@ python flight_capture.py \
 ```
 
 Use `--camera terrain` to invoke the terrain-aware renderer. Its WMS and DEM
-options have the same names as `terrain_cam.py`, including `--ortho-wms-url`,
+options have the same names as `terrain-render`, including `--ortho-wms-url`,
 `--ortho-layer`, `--dem-wcs-url`, and `--dem-coverage`. Every generated camera
 is nadir: roll and pitch are fixed at zero, while yaw follows the heading
 defined by corners A, B, and C. `--margin` has the selected renderer's usual
 default (1.15 for `nadir`, 1.35 for `terrain`) unless you set it explicitly.
 
-## Unir las fotos en un mosaico sin georreferenciar
+### Simulate capture errors
 
-`stitch_images.py` intenta unir las fotos solapadas de una carpeta sin usar sus
-coordenadas ni `flight-plan.json`. Usa las coincidencias visuales entre imágenes
-y guarda un único mosaico; el resultado no tiene CRS, escala ni posición real.
+The ideal flight plan remains unchanged, but you can render each photo from a
+perturbed pose to measure mosaic tolerance to navigation errors:
 
 ```bash
-venv/bin/python stitch_images.py captured-photos-barcelona-2
+uv run flight-capture \
+  --corner-a 41.3840 2.1700 \
+  --corner-b 41.3840 2.1750 \
+  --corner-c 41.3860 2.1700 \
+  --out-dir ruido-1m \
+  --position-noise-m 1.0 \
+  --angle-noise-deg 0.25 \
+  --seed 42
 ```
 
-Por defecto usa las imágenes `photo-*.png`, las reduce a un máximo de 1600 px
-por lado para limitar memoria y guarda `mosaic.png` dentro de la misma carpeta.
-Para una salida o resolución distinta:
+Both noise parameters are Gaussian standard deviations: position is perturbed
+independently in east/north and angles in roll, pitch, and yaw. `--seed` makes
+an experiment exactly reproducible. Alongside `flight-plan.json`, the output
+directory contains `capture-poses.json` with the planned and simulated pose of
+each photo. The defaults are zero, so normal capture behaviour is unchanged.
+
+## Stitch an unreferenced photo mosaic
+
+`flight-stitch` attempts to join overlapping photos in a directory without
+using their coordinates or `flight-plan.json`. It uses visual image matches and
+saves one mosaic; the result has no CRS, real scale, or geographic position.
 
 ```bash
-venv/bin/python stitch_images.py captured-photos-barcelona-2 \
+uv run flight-stitch captured-photos-barcelona-2
+```
+
+By default it uses `photo-*.png`, downsamples every input to a maximum of
+1600 px per side to limit memory, and saves `mosaic.png` in the same directory.
+For a different output or resolution:
+
+```bash
+uv run flight-stitch captured-photos-barcelona-2 \
   --max-dimension 2500 \
   --out mosaico-barcelona.png
 ```
 
-El modo `scans` es el predeterminado y suele funcionar mejor con fotos nadir.
-Si el solape no contiene suficientes detalles visuales, OpenCV informará de que
-no puede estimar la alineación.
+`scans` is the default mode and normally works best with nadir photos. If the
+overlap contains too few visual features, OpenCV reports that it cannot
+estimate the alignment.
 
-## Comprobar cuantitativamente el mosaico
+## Evaluate a mosaic quantitatively
 
-Puedes crear una referencia ortorrectificada a partir del mismo WMS y de las
-huellas guardadas en `flight-plan.json`:
+Create an orthorectified reference from the same WMS and the footprints stored
+in `flight-plan.json`:
 
 ```bash
-venv/bin/python render_reference.py captured-photos-barcelona-2
+uv run flight-reference captured-photos-barcelona-2
 ```
 
-Esto genera `reference.png`, que representa el área completa vista desde arriba
-sin errores de costura. Después alinea el mosaico visual contra esa referencia:
+This produces `reference.png`, representing the full area from above with no
+stitching error. Then align the visual mosaic to that reference:
 
 ```bash
-venv/bin/python evaluate_mosaic.py \
+uv run flight-evaluate \
   captured-photos-barcelona-2/mosaic.png \
   captured-photos-barcelona-2/reference.png \
   --out captured-photos-barcelona-2/comparison.png \
   --metrics captured-photos-barcelona-2/comparison.json
 ```
 
-El informe JSON incluye número y proporción de coincidencias válidas, error de
-reproyección en píxeles, fracción de la referencia cubierta y error absoluto
-medio RGB. Un error de reproyección bajo y una tasa alta de inliers indican una
-buena geometría; el error RGB solo es comparable si ambos productos proceden
-del mismo WMS y fecha. `comparison.png` mezcla al 50% la referencia con el
-mosaico ya alineado para inspección visual.
+The JSON report includes the number and ratio of valid matches, reprojection
+error in pixels, reference coverage fraction, and mean RGB absolute error. A
+low reprojection error and high inlier rate indicate good geometry; RGB error
+is only comparable when both images come from the same WMS and date.
+`comparison.png` blends the reference and aligned mosaic 50/50 for visual
+inspection.
 
-Si el lote de captura se interrumpe, el mosaico y sus métricas son parciales.
-La métrica `reference_coverage_fraction` indica exactamente qué fracción de la
-referencia ha quedado cubierta; espera a disponer de todas las fotos antes de
-usar el resultado como evaluación final.
+If a capture batch is interrupted, its mosaic and metrics are partial.
+`reference_coverage_fraction` reports exactly how much of the reference is
+covered; wait for every photo before treating the result as a final evaluation.
 
 ### Shared parameter names
 
@@ -299,7 +338,7 @@ the three survey corners.
 | `--out` | Output image path. |
 | `--timeout` | HTTP request timeout in seconds. |
 
-### `nadir_cam.py`
+### `nadir-render`
 
 | Option | Description |
 | --- | --- |
@@ -309,7 +348,7 @@ the three survey corners.
 | `--format` | WMS image format; defaults to `image/png`. |
 | `--margin` | Extra WMS bounding-box scale factor; defaults to `1.15`. |
 
-### `terrain_cam.py`
+### `terrain-render`
 
 | Option | Description |
 | --- | --- |

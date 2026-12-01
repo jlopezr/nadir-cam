@@ -13,13 +13,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 from pyproj import Transformer
 
-from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
-from flight_plan import (
+from nadircam.config.sources import DEFAULT_ORTHOPHOTO_SOURCE
+from nadircam.planning.flight_plan import (
     Coordinate,
     FlightPlan,
     plan_nadir_photo_positions_from_three_corners,
 )
-from wms_client import fetch_wms_image
+from nadircam.rendering.wms import fetch_wms_image
 
 
 def footprint_polygons_3857(plan: FlightPlan) -> list[list[tuple[float, float]]]:

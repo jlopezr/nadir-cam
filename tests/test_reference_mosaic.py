@@ -1,6 +1,6 @@
 import unittest
 
-from render_reference import dimensions_for_bbox
+from nadircam.workflows.reference import dimensions_for_bbox
 
 
 class ReferenceMosaicTests(unittest.TestCase):

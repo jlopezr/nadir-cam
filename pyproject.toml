@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nadir-cam"
+version = "0.1.0"
+description = "Virtual nadir and terrain-aware camera workflows from WMS imagery"
+requires-python = ">=3.10"
+dependencies = ["requests", "pillow", "numpy", "opencv-python", "pyproj", "rasterio"]
+
+[project.scripts]
+nadir-render = "nadircam.rendering.nadir:main"
+terrain-render = "nadircam.rendering.terrain:main"
+flight-plan = "nadircam.planning.flight_plan:main"
+flight-capture = "nadircam.workflows.capture:main"
+flight-preview = "nadircam.workflows.preview:main"
+flight-stitch = "nadircam.workflows.stitch:main"
+flight-reference = "nadircam.workflows.reference:main"
+flight-evaluate = "nadircam.workflows.evaluation:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

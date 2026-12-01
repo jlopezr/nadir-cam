@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-python terrain_cam.py \
+uv run terrain-render \
   --ortho-wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --ortho-layer "OI.OrthoimageCoverage" \
   --dem-wcs-url "https://servicios.idee.es/wcs-inspire/mdt" \
@@ -28,7 +28,7 @@ python terrain_cam.py \
 echo "OK. Terrain-aware image generated: test_dem_montserrat.png"
 
 # Flat-ground version of the same view, for comparison.
-python nadir_cam.py \
+uv run nadir-render \
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" \
   --layer "OI.OrthoimageCoverage" \
   --lat 41.593333 \

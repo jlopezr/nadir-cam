@@ -9,9 +9,9 @@ REM - Orto PNOA por WMS
 REM - MDT IGN por WCS 2.0.1
 REM ============================================
 
-set SCRIPT=terrain_cam.py
+set SCRIPT=terrain-render
 
-python "%SCRIPT%" ^
+uv run %SCRIPT% ^
   --ortho-wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --ortho-layer "OI.OrthoimageCoverage" ^
   --dem-wcs-url "https://servicios.idee.es/wcs-inspire/mdt" ^
@@ -44,7 +44,7 @@ if errorlevel 1 (
   echo OK. Imagen generada: test_dem_montserrat.png
 )
 
-python nadir_cam.py ^
+uv run nadir-render ^
   --wms-url "https://www.ign.es/wms-inspire/pnoa-ma" ^
   --layer "OI.OrthoimageCoverage" ^
   --lat 41.593333 ^

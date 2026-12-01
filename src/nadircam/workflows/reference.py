@@ -9,8 +9,8 @@ from pathlib import Path
 
 from pyproj import Transformer
 
-from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
-from wms_client import fetch_wms_image
+from nadircam.config.sources import DEFAULT_ORTHOPHOTO_SOURCE
+from nadircam.rendering.wms import fetch_wms_image
 
 
 def plan_bbox_3857(plan_data: dict) -> tuple[float, float, float, float]:

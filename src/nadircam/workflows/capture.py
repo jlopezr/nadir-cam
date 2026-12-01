@@ -5,39 +5,83 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import random
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from flight_plan import Coordinate, FlightPlan, plan_nadir_photo_positions_from_three_corners
-from map_sources import DEFAULT_ORTHOPHOTO_SOURCE
+from pyproj import Geod
+
+from nadircam.config.sources import DEFAULT_ORTHOPHOTO_SOURCE
+from nadircam.planning.flight_plan import Coordinate, FlightPlan, plan_nadir_photo_positions_from_three_corners
 
 
 DEFAULT_DEM_WCS_URL = "https://servicios.idee.es/wcs-inspire/mdt"
 DEFAULT_DEM_COVERAGE = "Elevacion4258_25"
 
 
-def build_render_command(args: argparse.Namespace, waypoint, heading_deg: float, output_path: Path) -> list[str]:
+@dataclass(frozen=True)
+class CapturePose:
+    """Planned and simulated pose used to create one output image."""
+
+    index: int
+    planned_lat_deg: float
+    planned_lon_deg: float
+    simulated_lat_deg: float
+    simulated_lon_deg: float
+    east_error_m: float
+    north_error_m: float
+    roll_deg: float
+    pitch_deg: float
+    yaw_deg: float
+
+
+def simulate_pose(waypoint, heading_deg: float, position_noise_m: float,
+                  angle_noise_deg: float, rng: random.Random) -> CapturePose:
+    """Apply independent Gaussian EN position and roll/pitch/yaw errors."""
+    east_error = rng.gauss(0.0, position_noise_m)
+    north_error = rng.gauss(0.0, position_noise_m)
+    distance = math.hypot(east_error, north_error)
+    if distance:
+        azimuth_deg = math.degrees(math.atan2(east_error, north_error))
+        lon, lat, _ = Geod(ellps="WGS84").fwd(waypoint.lon_deg, waypoint.lat_deg, azimuth_deg, distance)
+    else:
+        lat, lon = waypoint.lat_deg, waypoint.lon_deg
+    return CapturePose(
+        index=waypoint.index,
+        planned_lat_deg=waypoint.lat_deg,
+        planned_lon_deg=waypoint.lon_deg,
+        simulated_lat_deg=lat,
+        simulated_lon_deg=lon,
+        east_error_m=east_error,
+        north_error_m=north_error,
+        roll_deg=rng.gauss(0.0, angle_noise_deg),
+        pitch_deg=rng.gauss(0.0, angle_noise_deg),
+        yaw_deg=heading_deg + rng.gauss(0.0, angle_noise_deg),
+    )
+
+
+def build_render_command(args: argparse.Namespace, pose: CapturePose, output_path: Path) -> list[str]:
     """Build the existing renderer command for one planned camera position."""
-    root = Path(__file__).parent
     margin = args.margin if args.margin is not None else (1.15 if args.camera == "nadir" else 1.35)
     common = [
-        "--lat", str(waypoint.lat_deg), "--lon", str(waypoint.lon_deg),
-        "--alt", str(args.alt), "--roll", "0", "--pitch", "0", "--yaw", str(heading_deg),
+        "--lat", str(pose.simulated_lat_deg), "--lon", str(pose.simulated_lon_deg),
+        "--alt", str(args.alt), "--roll", str(pose.roll_deg), "--pitch", str(pose.pitch_deg), "--yaw", str(pose.yaw_deg),
         "--hfov", str(args.hfov), "--width", str(args.width), "--height", str(args.height),
         "--out", str(output_path), "--timeout", str(args.timeout),
     ]
     if args.camera == "nadir":
         return [
-            sys.executable, str(root / "nadir_cam.py"),
+            sys.executable, "-m", "nadircam.rendering.nadir",
             "--wms-url", args.wms_url, "--layer", args.layer,
             "--wms-version", args.wms_version, "--format", args.format,
             "--margin", str(margin),
             *common,
         ]
     return [
-        sys.executable, str(root / "terrain_cam.py"),
+        sys.executable, "-m", "nadircam.rendering.terrain",
         "--ortho-wms-url", args.ortho_wms_url, "--ortho-layer", args.ortho_layer,
         "--dem-wcs-url", args.dem_wcs_url, "--dem-coverage", args.dem_coverage,
         "--ortho-wms-version", args.ortho_wms_version, "--ortho-format", args.ortho_format,
@@ -54,10 +98,19 @@ def capture_plan(args: argparse.Namespace, plan: FlightPlan, output_dir: Path) -
     """Render every waypoint and retain the plan metadata beside the images."""
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "flight-plan.json").write_text(json.dumps(asdict(plan), indent=2) + "\n", encoding="utf-8")
-    for waypoint in plan.waypoints:
-        output_path = output_dir / f"photo-{waypoint.index:03d}.png"
-        command = build_render_command(args, waypoint, plan.heading_deg, output_path)
-        print(f"[{waypoint.index}/{len(plan.waypoints)}] Rendering {output_path.name}", flush=True)
+    rng = random.Random(args.seed)
+    poses = [simulate_pose(waypoint, plan.heading_deg, args.position_noise_m, args.angle_noise_deg, rng) for waypoint in plan.waypoints]
+    capture_data = {
+        "seed": args.seed,
+        "position_noise_m": args.position_noise_m,
+        "angle_noise_deg": args.angle_noise_deg,
+        "poses": [asdict(pose) for pose in poses],
+    }
+    (output_dir / "capture-poses.json").write_text(json.dumps(capture_data, indent=2) + "\n", encoding="utf-8")
+    for pose in poses:
+        output_path = output_dir / f"photo-{pose.index:03d}.png"
+        command = build_render_command(args, pose, output_path)
+        print(f"[{pose.index}/{len(poses)}] Rendering {output_path.name}", flush=True)
         subprocess.run(command, check=True)
 
 
@@ -75,6 +128,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--height", type=int, default=3000, help="Camera image height in pixels")
     parser.add_argument("--out-dir", required=True, help="Directory for photo-001.png, flight-plan.json, etc.")
     parser.add_argument("--timeout", type=float, default=30.0)
+    parser.add_argument("--position-noise-m", type=float, default=0.0, help="Gaussian position-error standard deviation in metres")
+    parser.add_argument("--angle-noise-deg", type=float, default=0.0, help="Gaussian roll/pitch/yaw error standard deviation in degrees")
+    parser.add_argument("--seed", type=int, help="Random seed for a reproducible noise experiment")
 
     nadir = parser.add_argument_group("nadir camera options")
     nadir.add_argument("--wms-url", default=DEFAULT_ORTHOPHOTO_SOURCE.wms_url)
@@ -103,6 +159,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.position_noise_m < 0 or args.angle_noise_deg < 0:
+        raise ValueError("noise standard deviations must be non-negative")
     plan = plan_nadir_photo_positions_from_three_corners(
         Coordinate(*args.corner_a), Coordinate(*args.corner_b), Coordinate(*args.corner_c),
         args.alt, args.horizontal_overlap, args.vertical_overlap, args.hfov, args.width, args.height,
