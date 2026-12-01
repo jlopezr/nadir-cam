@@ -36,14 +36,12 @@ import argparse
 import math
 import sys
 from dataclasses import dataclass
-from io import BytesIO
-from typing import Tuple
-
 import cv2
 import numpy as np
-import requests
 from PIL import Image
 from pyproj import Transformer
+
+from wms_client import fetch_wms_image
 
 
 @dataclass
@@ -112,54 +110,10 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def latlon_to_webmercator(lat_deg: float, lon_deg: float) -> Tuple[float, float]:
+def latlon_to_webmercator(lat_deg: float, lon_deg: float) -> tuple[float, float]:
     transformer = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
     x_m, y_m = transformer.transform(lon_deg, lat_deg)
     return x_m, y_m
-
-
-def fetch_wms_image(
-    wms_url: str,
-    layer: str,
-    bbox_3857: Tuple[float, float, float, float],
-    width_px: int,
-    height_px: int,
-    image_format: str,
-    version: str,
-    timeout_s: float,
-) -> Image.Image:
-    minx, miny, maxx, maxy = bbox_3857
-
-    params = {
-        "SERVICE": "WMS",
-        "REQUEST": "GetMap",
-        "VERSION": version,
-        "LAYERS": layer,
-        "STYLES": "",
-        "FORMAT": image_format,
-        "TRANSPARENT": "FALSE",
-        "WIDTH": str(width_px),
-        "HEIGHT": str(height_px),
-    }
-
-    if version == "1.3.0":
-        params["CRS"] = "EPSG:3857"
-        params["BBOX"] = f"{minx},{miny},{maxx},{maxy}"
-    else:
-        params["SRS"] = "EPSG:3857"
-        params["BBOX"] = f"{minx},{miny},{maxx},{maxy}"
-
-    r = requests.get(wms_url, params=params, timeout=timeout_s)
-    r.raise_for_status()
-
-    content_type = r.headers.get("Content-Type", "")
-    if "image" not in content_type.lower():
-        raise RuntimeError(
-            f"The WMS server did not return an image. Content-Type={content_type!r}. "
-            f"Response={r.text[:300]!r}"
-        )
-
-    return Image.open(BytesIO(r.content)).convert("RGB")
 
 
 def pil_to_cv(image: Image.Image) -> np.ndarray:
@@ -279,7 +233,7 @@ def intersect_ray_with_ground(
     return cam_pos_world + t * ray_world
 
 
-def world_to_bbox(points_xy: np.ndarray, margin: float) -> Tuple[float, float, float, float]:
+def world_to_bbox(points_xy: np.ndarray, margin: float) -> tuple[float, float, float, float]:
     minx = float(points_xy[:, 0].min())
     maxx = float(points_xy[:, 0].max())
     miny = float(points_xy[:, 1].min())
@@ -300,7 +254,7 @@ def world_to_bbox(points_xy: np.ndarray, margin: float) -> Tuple[float, float, f
 
 def world_xy_to_image_px(
     points_xy: np.ndarray,
-    bbox_3857: Tuple[float, float, float, float],
+    bbox_3857: tuple[float, float, float, float],
     img_w: int,
     img_h: int,
 ) -> np.ndarray:

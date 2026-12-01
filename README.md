@@ -9,6 +9,20 @@ The repository includes two renderers:
 | `nadir_cam.py` | Flat ground plane | Fast nadir or oblique previews |
 | `terrain_cam.py` | DEM retrieved through WCS | Terrain-aware views, especially in hilly areas |
 
+It also includes two flight-planning tools:
+
+| Module | Responsibility |
+| --- | --- |
+| `flight_plan.py` | Pure geometry: validates survey inputs and produces ordered photo centres plus each photo's four ground-footprint corners. It makes no network or image requests. |
+| `flight_plan_preview.py` | Presentation: fetches one orthophoto and renders either an overview or highlighted per-photo images from an existing `FlightPlan`. |
+
+`wms_client.py` is the shared WMS image client used by both camera renderers and
+flight-plan previews. This keeps map retrieval independent of the planning and
+visualisation logic.
+
+`flight_capture.py` combines the planner with either renderer, saving one
+synthetic camera image for every waypoint in a flight plan.
+
 ## How it works
 
 Both scripts:
@@ -92,6 +106,99 @@ python terrain_cam.py \
 ```
 
 The supplied `example*.sh` and `example-*.bat` files provide additional runnable examples. Run a Bash example with, for example, `./example-madrid.sh` after activating your Python environment.
+
+## Planning a nadir photo grid
+
+`flight_plan.py` produces the camera-centre coordinates required to cover a
+rectangular area with overlapping straight-down photos. For an oriented
+rectangle, use three adjacent corners: A is the shared corner, B is the end of
+the cross-track/right edge, and C is the end of the along-track/top edge.
+These must be in counter-clockwise order (A, B, C). Overlaps are fractions
+(`0.7` is 70%), and altitude is AGL in metres.
+
+If the requested spacing does not exactly divide the area, the planner spreads
+the remainder evenly across the row or column. The plan therefore remains
+symmetric, and the actual overlap is equal to or greater than requested.
+
+```bash
+python flight_plan.py \
+  --corner-a 40.4160 -3.7050 \
+  --corner-b 40.4160 -3.7000 \
+  --corner-c 40.4180 -3.7050 \
+  --alt 120 \
+  --horizontal-overlap 0.70 \
+  --vertical-overlap 0.80 \
+  --hfov 70 \
+  --width 4000 --height 3000 \
+  --heading 0
+```
+
+It writes JSON containing footprint size and spacing in metres, ordered
+waypoints, and the four geographic footprint corners for every waypoint. The
+waypoints are arranged in a serpentine pattern to avoid empty return legs.
+`--heading` is optional in two-corner mode and uses `0=north`, clockwise
+positive; at non-zero headings some centres may lie just outside the requested
+rectangle so the rotated camera footprints still cover it. This planner assumes
+flat ground and a truly nadir camera.
+
+To see the plan over a single orthophoto, run the companion preview program:
+
+```bash
+python flight_plan_preview.py --out flight-plan-preview.png
+```
+
+It has sensible defaults for a small area in Madrid. Use the same planning
+arguments shown above to replace them. The output marks the defining corners
+`A`, `B`, and `C` in yellow, every centre in red, and every expected camera
+footprint in translucent blue. The three corners determine the camera heading;
+the preview camera remains nadir (zero roll and pitch).
+
+To create one image per planned photo, each with its own footprint highlighted,
+add an output directory:
+
+```bash
+python flight_plan_preview.py --individual-images highlighted-photos
+```
+
+This writes files such as `highlighted-photos/photo-001.png`. The highlighted
+footprint is yellow with a red outline; all other planned footprints are shown
+as faint grey outlines for context.
+
+## Rendering every flight-plan photo
+
+`flight_capture.py` plans the flight from three corners and renders every
+planned photo into one directory. It also saves `flight-plan.json` there, so
+each `photo-001.png`, `photo-002.png`, and so on can be matched to its centre
+and footprint.
+
+The default `--camera nadir` uses the flat-ground renderer:
+
+```bash
+python flight_capture.py \
+  --corner-a 40.4160 -3.7050 \
+  --corner-b 40.4160 -3.7000 \
+  --corner-c 40.4180 -3.7050 \
+  --alt 120 \
+  --horizontal-overlap 0.70 \
+  --vertical-overlap 0.80 \
+  --hfov 70 --width 4000 --height 3000 \
+  --out-dir captured-photos
+```
+
+Use `--camera terrain` to invoke the terrain-aware renderer. Its WMS and DEM
+options have the same names as `terrain_cam.py`, including `--ortho-wms-url`,
+`--ortho-layer`, `--dem-wcs-url`, and `--dem-coverage`. Every generated camera
+is nadir: roll and pitch are fixed at zero, while yaw follows the heading
+defined by corners A, B, and C. `--margin` has the selected renderer's usual
+default (1.15 for `nadir`, 1.35 for `terrain`) unless you set it explicitly.
+
+### Shared parameter names
+
+The planner and preview use the same command-line names as the camera
+renderers wherever they represent the same quantity: `--alt` (AGL metres),
+`--hfov` (degrees), `--width`, `--height`, `--wms-url`, and `--layer`. Flight
+planning additionally needs `--horizontal-overlap`, `--vertical-overlap`, and
+the three survey corners.
 
 ## Command-line options
 

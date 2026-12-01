@@ -20,7 +20,6 @@ import argparse
 import math
 import sys
 from dataclasses import dataclass
-from io import BytesIO
 from typing import Tuple
 
 import numpy as np
@@ -31,6 +30,8 @@ from pyproj import Transformer
 from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds
 from rasterio.warp import reproject, Resampling
+
+from wms_client import fetch_wms_image
 
 
 # ---------------------------------------------------------------------
@@ -141,7 +142,7 @@ def latlon_to_webmercator(lat_deg: float, lon_deg: float) -> Tuple[float, float]
 # Fetch ortho / DEM
 # ---------------------------------------------------------------------
 
-def fetch_wms_image(
+def fetch_orthophoto(
     wms_url: str,
     layer: str,
     bbox_3857: Tuple[float, float, float, float],
@@ -151,38 +152,9 @@ def fetch_wms_image(
     version: str,
     timeout_s: float,
 ) -> tuple[np.ndarray, rasterio.Affine]:
+    """Fetch shared WMS imagery and add the affine transform terrain needs."""
     minx, miny, maxx, maxy = bbox_3857
-
-    params = {
-        "SERVICE": "WMS",
-        "REQUEST": "GetMap",
-        "VERSION": version,
-        "LAYERS": layer,
-        "STYLES": "",
-        "FORMAT": image_format,
-        "TRANSPARENT": "FALSE",
-        "WIDTH": str(width_px),
-        "HEIGHT": str(height_px),
-    }
-
-    if version == "1.3.0":
-        params["CRS"] = "EPSG:3857"
-        params["BBOX"] = f"{minx},{miny},{maxx},{maxy}"
-    else:
-        params["SRS"] = "EPSG:3857"
-        params["BBOX"] = f"{minx},{miny},{maxx},{maxy}"
-
-    r = requests.get(wms_url, params=params, timeout=timeout_s)
-    r.raise_for_status()
-
-    content_type = r.headers.get("Content-Type", "")
-    if "image" not in content_type.lower():
-        raise RuntimeError(
-            f"The WMS server did not return an image. Content-Type={content_type!r}. "
-            f"Response={r.text[:300]!r}"
-        )
-
-    img = Image.open(BytesIO(r.content)).convert("RGB")
+    img = fetch_wms_image(wms_url, layer, bbox_3857, width_px, height_px, image_format, version, timeout_s)
     arr = np.array(img, dtype=np.uint8)
     transform = from_bounds(minx, miny, maxx, maxy, width_px, height_px)
     return arr, transform
@@ -746,7 +718,7 @@ def main() -> int:
     if not np.isfinite(center_ground_z):
         raise RuntimeError("Could not sample DEM elevation at the camera position")
 
-    ortho_rgb, ortho_transform = fetch_wms_image(
+    ortho_rgb, ortho_transform = fetch_orthophoto(
         wms_url=args.ortho_wms_url,
         layer=args.ortho_layer,
         bbox_3857=bbox_3857,
